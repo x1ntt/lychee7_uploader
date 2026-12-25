@@ -1,0 +1,26 @@
+﻿<!doctype html>
+<html lang="zh-CN" id="popup"><meta charset="utf-8"><title>Lychee Uploader</title>
+<link rel="stylesheet" href="style.css">
+<body>
+<header><img src="48.png"><strong>Lychee <span>Uploader</span></strong><span id="account">识别账号中…</span><button id="grant" hidden>授权此站点</button><button id="settings">设置</button><button id="open" title="在标签页打开">↗</button></header>
+<main>
+<form id="config" hidden>
+<label>并发数<input id="threads" type="number" min="1" step="1" value="5" required></label>
+<button class="primary">保存</button>
+</form>
+<div class="row"><b>目标相册</b><div class="picker"><input id="album" role="combobox" aria-label="目标相册" aria-controls="choices" aria-expanded="false" aria-autocomplete="list" autocomplete="off" placeholder="搜索相册名称或 ID" disabled><div id="choices" role="listbox" hidden></div></div><button id="refresh" title="刷新相册">↻</button><button id="sync" title="同步当前标签页相册">同步当前页</button></div>
+<section id="drop">
+<svg width="40" height="36" viewBox="0 0 40 36" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2"><path d="M3 27V7q0-3 3-3h9l4 5h15q3 0 3 3v15q0 4-4 4H7q-4 0-4-4Z" fill="#fff"/><path d="M20 26V15m-5 5 5-5 5 5"/></svg>
+<h2>拖入文件或文件夹</h2>
+<p>保留目录结构 · 自动创建相册 · 跳过同名照片</p>
+<button id="files" class="primary">选择文件</button> <button id="dirs">选择文件夹</button>
+<input type="file" id="pick" multiple hidden><input type="file" id="tree" webkitdirectory multiple hidden>
+</section>
+<div id="notice" role="status"></div>
+<div class="row"><h3>上传队列</h3><small id="count"></small><i></i><button id="pause">暂停</button><button id="retry">重试失败</button><button id="clearFailed" disabled>清除失败</button><button id="clear">清除完成</button></div>
+<progress id="bar" value="0" max="1"></progress>
+<div id="tabs" role="tablist" aria-label="上传状态"></div>
+<div id="items" role="tabpanel"></div>
+<footer><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></footer>
+</main>
+<script type="module" src="ui.js"></script></body></html>

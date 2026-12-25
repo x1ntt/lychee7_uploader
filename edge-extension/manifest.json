@@ -1,0 +1,12 @@
+﻿{
+ "manifest_version": 3,
+ "name": "Lychee Uploader · 相册上传",
+ "version": "1.1.0",
+ "permissions": ["alarms","activeTab","scripting","storage", "unlimitedStorage"],
+ "host_permissions":["http://127.0.0.1/*"], "optional_host_permissions": ["https://*/*", "http://*/*"],
+ "background": {"service_worker":"worker.js", "type":"module"},
+ "action":{"default_popup":"index.html#popup","default_title":"Lychee 上传","default_icon":{"16":"16.png","48":"48.png","128":"128.png"}},
+ "options_page":"index.html",
+ "icons":{"16":"16.png","48":"48.png","128":"128.png"}
+}
+

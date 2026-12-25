@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pychee7"
+version = "0.1.0"
+requires-python = ">=3.13"
+dependencies = ["requests>=2.31", "termcolor", "tqdm", "context-menu"]
+
+[project.optional-dependencies]
+metadata = ["pyexiv2"]
+
+[project.scripts]
+pychee7 = "pychee7.cli:main"
+
+[tool.setuptools]
+packages = ["pychee7", "pychee6"]
+
+[tool.setuptools.package-data]
+pychee7 = ["locales/*/LC_MESSAGES/*"]
