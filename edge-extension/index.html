@@ -2,7 +2,7 @@
 <html lang="zh-CN" id="popup"><meta charset="utf-8"><title>Lychee Uploader</title>
 <link rel="stylesheet" href="style.css">
 <body>
-<header><img src="48.png"><strong>Lychee <span>Uploader</span></strong><span id="account">识别账号中…</span><button id="grant" hidden>授权此站点</button><button id="settings">设置</button><button id="open" title="在标签页打开">↗</button></header>
+<header><img src="48.png"><strong>Lychee <span>Uploader</span></strong><span id="account">识别账号中…</span><select id="accounts" aria-label="上传账号" hidden></select><button id="grant" hidden>授权此站点</button><button id="settings">设置</button><button id="open" title="在标签页打开">↗</button></header>
 <main>
 <form id="config" hidden>
 <label>并发数<input id="threads" type="number" min="1" step="1" value="5" required></label>
@@ -17,7 +17,7 @@
 <input type="file" id="pick" multiple hidden><input type="file" id="tree" webkitdirectory multiple hidden>
 </section>
 <div id="notice" role="status"></div>
-<div class="row"><h3>上传队列</h3><small id="count"></small><i></i><button id="pause">暂停</button><button id="retry">重试失败</button><button id="clearFailed" disabled>清除失败</button><button id="clear">清除完成</button></div>
+<div class="row"><h3>上传队列</h3><small id="count"></small><i></i><button id="pause">暂停</button><button id="retry">重试失败</button><button id="clear" disabled>取消等待</button></div>
 <progress id="bar" value="0" max="1"></progress>
 <div id="tabs" role="tablist" aria-label="上传状态"></div>
 <div id="items" role="tabpanel"></div>

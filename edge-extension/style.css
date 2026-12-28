@@ -82,6 +82,7 @@ footer{justify-content:center}footer[hidden]{display:none}
 #popup:target footer[hidden]{display:flex;visibility:hidden}
 #popup:target footer button{padding:3px 9px}
 
-#account{max-width:205px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#555}
+#account,#accounts{max-width:205px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#555}
+#accounts{font:inherit;border:1px solid #ddd;border-radius:6px;background:white;padding:4px;cursor:pointer}
 header strong{white-space:nowrap}
 #grant:not([hidden])~#settings{display:none}

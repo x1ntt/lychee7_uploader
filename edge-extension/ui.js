@@ -3,7 +3,6 @@ const $=id=>document.getElementById(id)
 const notice=text=>$("notice").title=$("notice").textContent=text
 const pageSize=30
 const wake=()=>chrome.runtime.sendMessage("wake")
-const active=j=>["queued","sending","failed"].includes(j.state)
 let ready=false
 let cfg=null,page=0,busy=false
 // Old jobs have no user ID. Leave them unassigned, even on the same server.
@@ -86,7 +85,7 @@ album.onkeydown=e=>{
 async function readSite(){
   const source=await chrome.tabs.getCurrent()
   const tabId=source?source.openerTabId:(await chrome.tabs.query({active:true,currentWindow:true}))[0]?.id
-  if(tabId==null) throw Error("请在 Lychee 页面点击扩展图标")
+  if(tabId==null) return null
   let page
   try{
     const [frame]=await chrome.scripting.executeScript({target:{tabId},func:()=>{
@@ -100,19 +99,59 @@ async function readSite(){
     }})
     page=frame.result
   }catch{}
-  if(!page) throw Error("请在已登录的 Lychee 页面点击扩展图标")
   return page
 }
 
 let requestedOrigin,connecting=false
-async function connect(sync=false){
+const picker=$("accounts")
+const labelFor=s=>s.username+" · "+s.url.replace(/^https?:\/\//,"")
+let sessions=[]
+function showAccounts(){
+  picker.replaceChildren(...sessions.map(s=>new Option(labelFor(s),s.url)))
+  if(!cfg) picker.prepend(new Option("请选择账号",""))
+  picker.value=cfg?.url||""
+  picker.hidden=sessions.length<(cfg?2:1)
+  $("account").hidden=!picker.hidden
+  picker.title=$("account").title=$("account").textContent=cfg?labelFor(cfg):"未连接"
+}
+async function display(next,data,href){
+  if(cfg?.account!==next.account){page=0;current="queued"}
+  cfg=next
+  showAccounts()
+  albums=[{id:"",label:"/ 根目录 · 单张放入未分类",search:"/ 根目录 未分类"},
+    ...data.map(a=>({id:a.id,label:"/"+a.title+" · "+a.id.slice(-5),search:(a.title+" "+a.id).toLowerCase()}))]
+  let id=localStorage.getItem("album:"+cfg.account)||""
+  if(href){
+    const url=new URL(href)
+    const path=url.hash.startsWith("#/")?url.hash.slice(2):url.pathname.slice(new URL(cfg.url+"/").pathname.length)
+    const match=/^(?:gallery|flow|map|search|frame)\/([^/?#]+)/.exec(path)
+    if(match) id=decodeURIComponent(match[1])
+  }
+  choose(albums.find(a=>a.id===id))
+  const reason=await get("meta","reason:"+cfg.account)
+  notice(!selected?"相册不可用，请刷新或重新选择":reason||"")
+  render()
+}
+picker.onchange=()=>connect("select",picker.value)
+async function connect(mode="refresh",url){
   if(connecting||busy) return
   connecting=true
+  picker.disabled=true
   ready=false
   album.disabled=true
   $("grant").hidden=true
+  let site
   try{
-    const site=await readSite()
+    const stored=await chrome.storage.session.get(null)
+    sessions=Object.entries(stored).filter(([k,v])=>k.startsWith("site:")&&v?.account).map(([,v])=>v)
+    const source=mode==="auto"||mode==="sync"
+    if(source) site=await readSite()
+    if(!site && mode==="sync") throw Error("请在已登录的 Lychee 页面点击同步")
+    const previous=sessions.find(s=>s.account===localStorage.lastAccount)||sessions[0]
+    const cached=site?stored["site:"+site.url]:mode==="auto"?previous:stored["site:"+(url||cfg?.url)]
+    const href=site?.href
+    if(!site) site=cached
+    if(!site) throw Error("请在已登录的 Lychee 页面打开扩展")
     requestedOrigin=pattern(site.url)
     // activeTab access ends when the source tab closes. Require a lasting grant for uploads.
     const {origins}=await chrome.permissions.getAll()
@@ -120,47 +159,54 @@ async function connect(sync=false){
       $("grant").hidden=false
       throw Error("请授权此站点，以便关闭弹窗后继续上传")
     }
+    const cache=cached&&await get("meta","albums:"+cached.account)
+    if(cache && (mode==="auto"||mode==="select")){
+      await display(cached,cache,href)
+      if(!href){
+        localStorage.lastAccount=cached.account
+        ready=true
+        return
+      }
+    }
     const next={url:site.url,csrf:site.csrf}
+    if(!href) next.account=cached.account
     Object.assign(next,await identify(next))
-    await roots(next)
-    const data=await api(next,"Album::getTargetListAlbums")
-    await identify(next)
-    if(cfg?.account!==next.account){page=0;current="queued"}
+    let data=mode==="auto" && cached?.account===next.account && selected?cache:null
+    if(!data){
+      await roots(next)
+      data=(await api(next,"Album::getTargetListAlbums")).map(({id,title})=>({id,title}))
+      await identify(next)
+      await put("meta","albums:"+next.account,data)
+    }
     await chrome.storage.session.set({["site:"+next.url]:next})
-    cfg=next
-    $("account").title=$("account").textContent=cfg.username+" · "+cfg.url.replace(/^https?:\/\//,"")
-    albums=[{id:"",label:"/ 根目录 · 单张放入未分类",search:"/ 根目录 未分类"},
-      ...data.map(a=>({id:a.id,label:"/"+a.title+" · "+a.id.slice(-5),search:(a.title+" "+a.id).toLowerCase()}))]
-    const url=new URL(site.href)
-    const path=url.hash.startsWith("#/")?url.hash.slice(2):url.pathname.slice(new URL(cfg.url+"/").pathname.length)
-    const match=/^(?:gallery|flow|map|search|frame)\/([^/?#]+)/.exec(path)
-    const id=sync&&match?decodeURIComponent(match[1]):localStorage.getItem("album:"+cfg.account)||""
-    choose(albums.find(a=>a.id===id))
+    sessions=sessions.filter(s=>s.url!==next.url).concat(next)
+    localStorage.lastAccount=next.account
+    await display(next,data,href)
     ready=true
-    album.disabled=false
-    const reason=await get("meta","reason:"+cfg.account)
-    notice(!selected?"相册不可用，请重新选择":reason||(sync&&!match?"当前页没有相册 ID，请确认目标相册":""))
     await wake()
   }catch(e){
-    cfg=null
-    ready=false
-    album.disabled=true
-    albums=[]
-    $("account").title=$("account").textContent="未连接"
-    choose(null)
+    if(e instanceof SessionError && site){
+      sessions=sessions.filter(s=>s.url!==site.url)
+      await chrome.storage.session.remove("site:"+site.url)
+      if(cfg?.url===site.url){cfg=null;albums=[];choose(null)}
+    }
+    ready=!!cfg && (!site||site.url!==cfg.url)
     notice(e.message)
   }finally{
+    showAccounts()
+    picker.disabled=false
+    album.disabled=!ready
     connecting=false
     render()
   }
 }
 $("grant").onclick=async()=>{
   try{
-    if(await chrome.permissions.request({origins:[requestedOrigin]})) await connect(true)
+    if(await chrome.permissions.request({origins:[requestedOrigin]})) await connect("sync")
     else notice("未授予站点访问权限")
   }catch(e){notice(e.message)}
 }
-$("sync").onclick=()=>connect(true)
+$("sync").onclick=()=>connect("sync")
 $("refresh").onclick=()=>connect()
 $("config").onsubmit=async e=>{
   e.preventDefault()
@@ -190,6 +236,7 @@ async function stage(entries,files){
   if(busy||!cfg||connecting) return notice(busy?"正在缓存，请稍候":"请在 Lychee 页面打开扩展")
   if(!ready || !selected) return notice("请先选择目标相册")
   busy=true
+  picker.disabled=true
   const target=selected.id||null
   const label=target?selected.label:"/"
   const jobs=[]
@@ -226,7 +273,7 @@ async function stage(entries,files){
     current=await get("meta",pauseKey(cfg))?"queued":"sending"
     notice("已加入 "+jobs.length+" 项，可以关闭界面 · 请保持 Edge 运行")
   }catch(e){notice("添加失败："+e.message)}
-  finally{busy=false;render()}
+  finally{busy=false;picker.disabled=false;render()}
 }
 for(const [btn,id] of [["files","pick"],["dirs","tree"]]){
   $(btn).onclick=()=>$(id).click()
@@ -279,21 +326,14 @@ async function removeJobs(owner,entries){
   render()
   await wake()
 }
-$("clearFailed").onclick=async()=>{
-  const owner=cfg
-  if(!owner?.account) return
-  const failed=(await list()).filter(j=>j.account===owner.account && j.state==="failed")
-  if(cfg!==owner || !failed.length) return
-  if(confirm("清除当前账号全部 "+failed.length+" 个失败任务及其本地缓存？清除后需重新添加文件才能重试。")){
-    await removeJobs(owner,failed)
-  }
-}
+const actions={queued:"取消等待",sending:"取消上传",failed:"清除失败",skipped:"清除跳过",done:"清除完成"}
 $("clear").onclick=async()=>{
-  const owner=cfg?.account
-  if(!owner) return
-  const done=(await list()).filter(j=>j.account===owner && !active(j))
-  await tx(["jobs"],s=>{done.forEach(j=>s.delete(j.id))})
-  render()
+  const owner=cfg,state=current
+  if(!owner||state==="sending") return
+  const entries=(await list()).filter(j=>j.account===owner.account && j.state===state)
+  if(owner!==cfg||current!==state||!entries.length) return
+  if(["queued","failed"].includes(state) && !confirm(`清除当前账号全部 ${entries.length} 个${names[state]}任务及其本地缓存？之后需重新添加文件。`)) return
+  await removeJobs(owner,entries)
 }
 $("prev").onclick=()=>{page--;$("items").scrollTop=0;render()}
 $("next").onclick=()=>{page++;$("items").scrollTop=0;render()}
@@ -319,14 +359,15 @@ async function render(){
   const paused=owner && await get("meta",pauseKey(owner))
   if(owner!==cfg) return
   $("pause").disabled=!owner
-  $("clear").disabled=!owner
   $("files").disabled=$("dirs").disabled=!ready
   $("pause").textContent=paused?"继续":"暂停"
   $("count").textContent=n+" 项"
   const counts=Object.fromEntries(Object.keys(names).map(k=>[k,0]))
   for(const j of jobs) counts[j.state]++
   $("retry").disabled=!counts.failed
-  $("clearFailed").disabled=!counts.failed
+  $("clear").textContent=actions[current]
+  $("clear").disabled=current==="sending"||!counts[current]
+  $("clear").title=current==="sending"?"不支持中断正在上传的任务":"仅清除当前账号此状态的所有分页"
   for(const {button,key,label} of tabs){
     button.textContent=label+" "+counts[key]
     button.setAttribute("aria-selected",key===current)
@@ -410,15 +451,5 @@ function renderUploads(jobs){
   })
 }
 render()
-connect(true)
+connect("auto")
 setInterval(render,1500)
-let checking=false
-setInterval(async()=>{
-  if(!cfg || busy || connecting || checking) return
-  checking=true
-  const owner=cfg
-  try{await identify(owner)}
-  catch(e){
-    if(e instanceof SessionError && cfg===owner && !busy && !connecting) await connect(true)
-  }finally{checking=false}
-},10000)
